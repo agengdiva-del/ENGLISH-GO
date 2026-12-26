@@ -44,7 +44,10 @@ jobs:
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
 
           AVAILABLE_LIST="$(sdkmanager --list 2>/dev/null || true)"
-          if echo "$AVAILABLE_LIST" | grep -q "platforms;android-36"; then
+          if echo "$AVAILABLE_LIST" | grep -q "platforms;android-37"; then
+            API_LEVEL="37"
+            BUILD_TOOLS="build-tools;36.0.0"
+          elif echo "$AVAILABLE_LIST" | grep -q "platforms;android-36"; then
             API_LEVEL="36"
             BUILD_TOOLS="build-tools;36.0.0"
           elif echo "$AVAILABLE_LIST" | grep -q "platforms;android-35"; then
@@ -56,7 +59,7 @@ jobs:
           fi
 
           echo "Installing platforms;android-${API_LEVEL} and ${BUILD_TOOLS}"
-          sdkmanager "platform-tools" "platforms;android-${API_LEVEL}" "$BUILD_TOOLS"
+          sdkmanager "platform-tools" "platforms;android-${API_LEVEL}" "$BUILD_TOOLS" || true
           ls -la "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/platforms"
 
       - name: Install npm dependencies
@@ -174,7 +177,7 @@ jobs:
               strings_file.write_text(s_text, encoding="utf-8")
           PYEOF
 
-          # Ensure compileSdk matches highest installed SDK
+          # Ensure compileSdk matches highest installed SDK and override androidx.core if needed
           python3 - <<'PYEOF'
           import os, re
           from pathlib import Path
@@ -187,14 +190,28 @@ jobs:
                   m = re.match(r"android-(\d+)$", p.name)
                   if m:
                       installed.append(int(m.group(1)))
-          if installed:
-              max_sdk = max(installed)
-              var_file = Path("android/variables.gradle")
-              if var_file.exists():
-                  vt = var_file.read_text(encoding="utf-8")
-                  vt = re.sub(r"compileSdkVersion\s*=\s*\d+", f"compileSdkVersion = {max_sdk}", vt)
-                  vt = re.sub(r"targetSdkVersion\s*=\s*\d+", f"targetSdkVersion = {min(max_sdk, 35)}", vt)
-                  var_file.write_text(vt, encoding="utf-8")
+
+          max_sdk = max(installed) if installed else 36
+          var_file = Path("android/variables.gradle")
+          if var_file.exists():
+              vt = var_file.read_text(encoding="utf-8")
+              vt = re.sub(r"compileSdkVersion\s*=\s*\d+", f"compileSdkVersion = {max_sdk}", vt)
+              vt = re.sub(r"targetSdkVersion\s*=\s*\d+", f"targetSdkVersion = {min(max_sdk, 36)}", vt)
+              var_file.write_text(vt, encoding="utf-8")
+
+          app_gradle = Path("android/app/build.gradle")
+          if app_gradle.exists() and max_sdk < 37:
+              gt = app_gradle.read_text(encoding="utf-8")
+              pin_block = (
+                  "configurations.all {\n"
+                  "    resolutionStrategy {\n"
+                  "        force 'androidx.core:core:1.15.0', 'androidx.core:core-ktx:1.15.0'\n"
+                  "    }\n"
+                  "}\n"
+              )
+              if "androidx.core:core:1.15.0" not in gt:
+                  gt = gt + "\n" + pin_block
+                  app_gradle.write_text(gt, encoding="utf-8")
           PYEOF
 
       - name: Build Debug APK
