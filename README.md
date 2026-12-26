@@ -1,11 +1,25 @@
-<div align="center">
+# EnglishGo — Aplikasi Belajar Bahasa Inggris
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Aplikasi belajar bahasa Inggris interaktif lengkap dengan kosakata harian, kuis 6 keterampilan, latihan speaking, pelacakan progres harian, logo aplikasi, dukungan PWA (bisa di-install offline), serta konfigurasi otomatis **GitHub Actions** untuk langsung menjadi **APK Android**.
 
-  <h1>Built with AI Studio</h2>
+## Cara Membuat APK di GitHub
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+1. **Push / Sync** project ini ke repository GitHub Anda (branch `main` atau `master`).
+2. Buka repository di GitHub, lalu klik tab **Actions**.
+3. Workflow **Build EnglishGo Android APK** akan otomatis berjalan (atau klik tombol **Run workflow** secara manual).
+4. Setelah selesai (~3–5 menit), buka hasil run tersebut dan scroll ke bagian **Artifacts**.
+5. Klik **EnglishGo-APK** untuk mengunduh file `EnglishGo.apk`, lalu install langsung di HP Android Anda.
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## Catatan Fitur AI di APK (Opsional)
 
-</div>
+Secara default di dalam APK standalone, seluruh modul berikut berjalan **100% offline langsung di HP**:
+- Kosakata Harian (flashcard, bookmark, audio pengucapan Web Speech API)
+- Kuis Interaktif (Vocabulary, Grammar, Listening, Reading, Writing)
+- Pelacakan Progres Harian, Grafik Mingguan, Streak, Daily Challenge & Leaderboard
+- Latihan Pelafalan (*Pronunciation*) & Panduan Role Play
+
+Jika ingin menghubungkan fitur AI Buddy & AI Writing Coach di dalam APK ke server live Anda, cukup tambahkan **Repository Variable** di GitHub (`Settings > Secrets and variables > Actions > Variables`):
+- Name: `VITE_API_BASE_URL`
+- Value: URL backend Anda (mis. `https://nama-app-anda.run.app`)
+
+Lalu jalankan ulang workflow **Build EnglishGo Android APK**.

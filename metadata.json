@@ -1,0 +1,6 @@
+{
+  "name": "EnglishGo",
+  "description": "Aplikasi belajar bahasa Inggris interaktif lengkap dengan kosakata harian, kuis interaktif, latihan speaking AI, dan pelacakan progres harian.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
