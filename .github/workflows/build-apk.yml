@@ -190,29 +190,20 @@ jobs:
               vt = re.sub(r"compileSdkVersion\s*=\s*\d+", f"compileSdkVersion = {max_sdk}", vt)
               vt = re.sub(r"targetSdkVersion\s*=\s*\d+", f"targetSdkVersion = {min(max_sdk, 36)}", vt)
               var_file.write_text(vt, encoding="utf-8")
-
-          if max_sdk < 37:
-              root_gradle = Path("android/build.gradle")
-              pin_all = (
-                  "\nsubprojects {\n"
-                  "    configurations.all {\n"
-                  "        resolutionStrategy {\n"
-                  "            force 'androidx.core:core:1.15.0', 'androidx.core:core-ktx:1.15.0'\n"
-                  "        }\n"
-                  "    }\n"
-                  "}\n"
-              )
-              if root_gradle.exists():
-                  rt = root_gradle.read_text(encoding="utf-8")
-                  if "androidx.core:core:1.15.0" not in rt:
-                      root_gradle.write_text(rt + pin_all, encoding="utf-8")
           PYEOF
 
       - name: Build Debug APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          set +e
+          ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee gradle.log
+          EXIT_CODE=${PIPESTATUS[0]}
+          if [ "$EXIT_CODE" -ne 0 ]; then
+            echo "=== Gradle Failure Summary ==="
+            grep -E "FAILURE:|Execution failed for task|Could not|error:|Caused by:|A problem occurred" gradle.log | tail -n 60 || true
+            exit "$EXIT_CODE"
+          fi
 
       - name: Prepare APK artifact
         run: |
@@ -224,4 +215,4 @@ jobs:
         with:
           name: EnglishGo-APK
           path: EnglishGo.apk
-          retention-days: 306
+          retention-days: 30
