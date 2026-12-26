@@ -87,7 +87,6 @@ jobs:
           fi
           RES_DIR="android/app/src/main/res"
 
-          # Generate launcher icons for all Android densities
           declare -A ICON_SIZES=( ["mdpi"]=48 ["hdpi"]=72 ["xhdpi"]=96 ["xxhdpi"]=144 ["xxxhdpi"]=192 )
           declare -A FG_SIZES=( ["mdpi"]=108 ["hdpi"]=162 ["xhdpi"]=216 ["xxhdpi"]=324 ["xxxhdpi"]=432 )
 
@@ -97,7 +96,6 @@ jobs:
             OUT_DIR="$RES_DIR/mipmap-$DENSITY"
             mkdir -p "$OUT_DIR"
 
-            # Legacy square icon with subtle rounded corner
             convert "$SRC_ICON" -resize "${SIZE}x${SIZE}" \
               \( +clone -alpha extract -draw "fill black polygon 0,0 0,$((SIZE/5)) $((SIZE/5)),0 fill white circle $((SIZE/5)),$((SIZE/5)) $((SIZE/5)),0" \
                  \( +clone -flip \) -compose Multiply -composite \
@@ -105,17 +103,14 @@ jobs:
               -alpha off -compose CopyOpacity -composite \
               "$OUT_DIR/ic_launcher.png"
 
-            # Round launcher icon
             convert "$SRC_ICON" -resize "${SIZE}x${SIZE}" \
               \( -size "${SIZE}x${SIZE}" xc:none -fill white -draw "circle $((SIZE/2)),$((SIZE/2)) $((SIZE/2)),0" \) \
               -alpha off -compose CopyOpacity -composite \
               "$OUT_DIR/ic_launcher_round.png"
 
-            # Adaptive icon foreground
             convert "$SRC_FG" -resize "${FG_SIZE}x${FG_SIZE}" "$OUT_DIR/ic_launcher_foreground.png"
           done
 
-          # Adaptive icon XML & background color
           mkdir -p "$RES_DIR/values" "$RES_DIR/mipmap-anydpi-v26"
           cat > "$RES_DIR/values/ic_launcher_background.xml" <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
@@ -140,9 +135,8 @@ jobs:
           </adaptive-icon>
           EOF
 
-          # Ensure AndroidManifest has INTERNET & microphone permissions
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
           python3 - <<'PYEOF'
+          import re
           from pathlib import Path
 
           manifest = Path("android/app/src/main/AndroidManifest.xml")
@@ -163,7 +157,6 @@ jobs:
           strings_file = Path("android/app/src/main/res/values/strings.xml")
           if strings_file.exists():
               s_text = strings_file.read_text(encoding="utf-8")
-              import re
               s_text = re.sub(
                   r'<string name="app_name">.*?</string>',
                   '<string name="app_name">EnglishGo</string>',
@@ -177,7 +170,6 @@ jobs:
               strings_file.write_text(s_text, encoding="utf-8")
           PYEOF
 
-          # Ensure compileSdk matches highest installed SDK and pin androidx.core across all subprojects
           python3 - <<'PYEOF'
           import os, re
           from pathlib import Path
@@ -232,238 +224,4 @@ jobs:
         with:
           name: EnglishGo-APK
           path: EnglishGo.apk
-          retention-days: 30name: Build EnglishGo Android APK
-
-on:
-  push:
-    branches:
-      - main
-      - master
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
-jobs:
-  build-apk:
-    name: Build APK (Debug)
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js 24
-        uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-
-      - name: Set up Java 21 (Temurin)
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '21'
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
-
-      - name: Ensure Android SDK Platform & ImageMagick
-        run: |
-          set -e
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq imagemagick
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-
-          AVAILABLE_LIST="$(sdkmanager --list 2>/dev/null || true)"
-          if echo "$AVAILABLE_LIST" | grep -q "platforms;android-37"; then
-            API_LEVEL="37"
-            BUILD_TOOLS="build-tools;36.0.0"
-          elif echo "$AVAILABLE_LIST" | grep -q "platforms;android-36"; then
-            API_LEVEL="36"
-            BUILD_TOOLS="build-tools;36.0.0"
-          elif echo "$AVAILABLE_LIST" | grep -q "platforms;android-35"; then
-            API_LEVEL="35"
-            BUILD_TOOLS="build-tools;35.0.0"
-          else
-            API_LEVEL="34"
-            BUILD_TOOLS="build-tools;34.0.0"
-          fi
-
-          echo "Installing platforms;android-${API_LEVEL} and ${BUILD_TOOLS}"
-          sdkmanager "platform-tools" "platforms;android-${API_LEVEL}" "$BUILD_TOOLS" || true
-          ls -la "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/platforms"
-
-      - name: Install npm dependencies
-        run: npm install --legacy-peer-deps
-
-      - name: Build web app (dist/)
-        env:
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || '' }}
-        run: npm run build
-
-      - name: Add and sync Capacitor Android project
-        run: |
-          if [ ! -d "android" ]; then
-            npx cap add android
-          fi
-          npx cap sync android
-
-      - name: Configure Android APK icons, app name & permissions
-        run: |
-          set -e
-          SRC_ICON="public/icon-512.png"
-          SRC_FG="assets/icon-foreground.png"
-          if [ ! -f "$SRC_FG" ]; then
-            SRC_FG="$SRC_ICON"
-          fi
-          RES_DIR="android/app/src/main/res"
-
-          # Generate launcher icons for all Android densities
-          declare -A ICON_SIZES=( ["mdpi"]=48 ["hdpi"]=72 ["xhdpi"]=96 ["xxhdpi"]=144 ["xxxhdpi"]=192 )
-          declare -A FG_SIZES=( ["mdpi"]=108 ["hdpi"]=162 ["xhdpi"]=216 ["xxhdpi"]=324 ["xxxhdpi"]=432 )
-
-          for DENSITY in "${!ICON_SIZES[@]}"; do
-            SIZE="${ICON_SIZES[$DENSITY]}"
-            FG_SIZE="${FG_SIZES[$DENSITY]}"
-            OUT_DIR="$RES_DIR/mipmap-$DENSITY"
-            mkdir -p "$OUT_DIR"
-
-            # Legacy square icon with subtle rounded corner
-            convert "$SRC_ICON" -resize "${SIZE}x${SIZE}" \
-              \( +clone -alpha extract -draw "fill black polygon 0,0 0,$((SIZE/5)) $((SIZE/5)),0 fill white circle $((SIZE/5)),$((SIZE/5)) $((SIZE/5)),0" \
-                 \( +clone -flip \) -compose Multiply -composite \
-                 \( +clone -flop \) -compose Multiply -composite \) \
-              -alpha off -compose CopyOpacity -composite \
-              "$OUT_DIR/ic_launcher.png"
-
-            # Round launcher icon
-            convert "$SRC_ICON" -resize "${SIZE}x${SIZE}" \
-              \( -size "${SIZE}x${SIZE}" xc:none -fill white -draw "circle $((SIZE/2)),$((SIZE/2)) $((SIZE/2)),0" \) \
-              -alpha off -compose CopyOpacity -composite \
-              "$OUT_DIR/ic_launcher_round.png"
-
-            # Adaptive icon foreground
-            convert "$SRC_FG" -resize "${FG_SIZE}x${FG_SIZE}" "$OUT_DIR/ic_launcher_foreground.png"
-          done
-
-          # Adaptive icon XML & background color
-          mkdir -p "$RES_DIR/values" "$RES_DIR/mipmap-anydpi-v26"
-          cat > "$RES_DIR/values/ic_launcher_background.xml" <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <color name="ic_launcher_background">#025BD0</color>
-          </resources>
-          EOF
-
-          cat > "$RES_DIR/mipmap-anydpi-v26/ic_launcher.xml" <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-              <background android:drawable="@color/ic_launcher_background"/>
-              <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
-          </adaptive-icon>
-          EOF
-
-          cat > "$RES_DIR/mipmap-anydpi-v26/ic_launcher_round.xml" <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-              <background android:drawable="@color/ic_launcher_background"/>
-              <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
-          </adaptive-icon>
-          EOF
-
-          # Ensure AndroidManifest has INTERNET & microphone permissions
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-          python3 - <<'PYEOF'
-          from pathlib import Path
-
-          manifest = Path("android/app/src/main/AndroidManifest.xml")
-          text = manifest.read_text(encoding="utf-8")
-          perms = [
-              '<uses-permission android:name="android.permission.INTERNET" />',
-              '<uses-permission android:name="android.permission.RECORD_AUDIO" />',
-              '<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />',
-          ]
-          missing = [p for p in perms if p not in text]
-          if missing:
-              text = text.replace(
-                  "</manifest>",
-                  "    " + "\n    ".join(missing) + "\n</manifest>"
-              )
-              manifest.write_text(text, encoding="utf-8")
-
-          strings_file = Path("android/app/src/main/res/values/strings.xml")
-          if strings_file.exists():
-              s_text = strings_file.read_text(encoding="utf-8")
-              import re
-              s_text = re.sub(
-                  r'<string name="app_name">.*?</string>',
-                  '<string name="app_name">EnglishGo</string>',
-                  s_text
-              )
-              s_text = re.sub(
-                  r'<string name="title_activity_main">.*?</string>',
-                  '<string name="title_activity_main">EnglishGo</string>',
-                  s_text
-              )
-              strings_file.write_text(s_text, encoding="utf-8")
-          PYEOF
-
-          # Ensure compileSdk matches highest installed SDK and pin androidx.core across all subprojects
-          python3 - <<'PYEOF'
-          import os, re
-          from pathlib import Path
-
-          sdk_root = os.environ.get("ANDROID_SDK_ROOT") or os.environ.get("ANDROID_HOME") or ""
-          platforms_dir = Path(sdk_root) / "platforms"
-          installed = []
-          if platforms_dir.exists():
-              for p in platforms_dir.iterdir():
-                  m = re.match(r"android-(\d+)$", p.name)
-                  if m:
-                      installed.append(int(m.group(1)))
-
-          max_sdk = max(installed) if installed else 36
-          var_file = Path("android/variables.gradle")
-          if var_file.exists():
-              vt = var_file.read_text(encoding="utf-8")
-              vt = re.sub(r"compileSdkVersion\s*=\s*\d+", f"compileSdkVersion = {max_sdk}", vt)
-              vt = re.sub(r"targetSdkVersion\s*=\s*\d+", f"targetSdkVersion = {min(max_sdk, 36)}", vt)
-              var_file.write_text(vt, encoding="utf-8")
-
-          if max_sdk < 37:
-              root_gradle = Path("android/build.gradle")
-              pin_all = (
-                  "\nsubprojects {\n"
-                  "    configurations.all {\n"
-                  "        resolutionStrategy {\n"
-                  "            force 'androidx.core:core:1.15.0', 'androidx.core:core-ktx:1.15.0'\n"
-                  "        }\n"
-                  "    }\n"
-                  "}\n"
-              )
-              if root_gradle.exists():
-                  rt = root_gradle.read_text(encoding="utf-8")
-                  if "androidx.core:core:1.15.0" not in rt:
-                      root_gradle.write_text(rt + pin_all, encoding="utf-8")
-          PYEOF
-
-      - name: Build Debug APK
-        working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
-
-      - name: Prepare APK artifact
-        run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk EnglishGo.apk
-          ls -lh EnglishGo.apk
-
-      - name: Upload EnglishGo APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: EnglishGo-APK
-          path: EnglishGo.apk
-          retention-days: 30
+          retention-days: 306
