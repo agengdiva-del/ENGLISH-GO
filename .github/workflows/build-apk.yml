@@ -38,16 +38,25 @@ jobs:
 
       - name: Ensure Android SDK Platform & ImageMagick
         run: |
+          set -e
           sudo apt-get update -qq
           sudo apt-get install -y -qq imagemagick
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          if sdkmanager --list 2>/dev/null | grep -q "platforms;android-37"; then
-            sdkmanager "platform-tools" "platforms;android-37" "build-tools;36.0.0" || sdkmanager "platform-tools" "platforms;android-37"
-          elif sdkmanager --list 2>/dev/null | grep -q "platforms;android-36"; then
-            sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+          AVAILABLE_LIST="$(sdkmanager --list 2>/dev/null || true)"
+          if echo "$AVAILABLE_LIST" | grep -q "platforms;android-36"; then
+            API_LEVEL="36"
+            BUILD_TOOLS="build-tools;36.0.0"
+          elif echo "$AVAILABLE_LIST" | grep -q "platforms;android-35"; then
+            API_LEVEL="35"
+            BUILD_TOOLS="build-tools;35.0.0"
           else
-            sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+            API_LEVEL="34"
+            BUILD_TOOLS="build-tools;34.0.0"
           fi
+
+          echo "Installing platforms;android-${API_LEVEL} and ${BUILD_TOOLS}"
+          sdkmanager "platform-tools" "platforms;android-${API_LEVEL}" "$BUILD_TOOLS"
           ls -la "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/platforms"
 
       - name: Install npm dependencies
@@ -165,7 +174,7 @@ jobs:
               strings_file.write_text(s_text, encoding="utf-8")
           PYEOF
 
-          # Ensure compileSdk matches highest installed SDK if android-37 isn't available
+          # Ensure compileSdk matches highest installed SDK
           python3 - <<'PYEOF'
           import os, re
           from pathlib import Path
@@ -181,7 +190,7 @@ jobs:
           if installed:
               max_sdk = max(installed)
               var_file = Path("android/variables.gradle")
-              if var_file.exists() and max_sdk < 37:
+              if var_file.exists():
                   vt = var_file.read_text(encoding="utf-8")
                   vt = re.sub(r"compileSdkVersion\s*=\s*\d+", f"compileSdkVersion = {max_sdk}", vt)
                   vt = re.sub(r"targetSdkVersion\s*=\s*\d+", f"targetSdkVersion = {min(max_sdk, 35)}", vt)
