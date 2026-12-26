@@ -92,7 +92,7 @@ jobs:
 
           for DENSITY in "${!ICON_SIZES[@]}"; do
             SIZE="${ICON_SIZES[$DENSITY]}"
-            FG_SIZE="${FG_SIZES[$DENSITY]}"
+            FG_SIZE="${FG_SIZE[$DENSITY]}"
             OUT_DIR="$RES_DIR/mipmap-$DENSITY"
             mkdir -p "$OUT_DIR"
 
@@ -192,16 +192,33 @@ jobs:
               var_file.write_text(vt, encoding="utf-8")
           PYEOF
 
+          # Init script untuk menyelaraskan compileSdk subproject & menampilkan detail AAR metadata
+          cat > android/aar-fix.init.gradle <<'EOF'
+          gradle.beforeProject { project ->
+              project.configurations.configureEach {
+                  resolutionStrategy.eachDependency { details ->
+                      if (details.requested.group == 'androidx.core' && details.requested.name in ['core', 'core-ktx']) {
+                          def target = details.requested.version
+                          if (target == '1.19.1' || target == '1.19.0') {
+                              details.useVersion '1.15.0'
+                              details.because 'Align with compileSdk <= 36 on CI runner'
+                          }
+                      }
+                  }
+              }
+          }
+          EOF
+
       - name: Build Debug APK
         working-directory: android
         run: |
           chmod +x gradlew
           set +e
-          ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee gradle.log
+          ./gradlew assembleDebug --init-script aar-fix.init.gradle --no-daemon --stacktrace 2>&1 | tee gradle.log
           EXIT_CODE=${PIPESTATUS[0]}
           if [ "$EXIT_CODE" -ne 0 ]; then
             echo "=== Gradle Failure Summary ==="
-            grep -E "FAILURE:|Execution failed for task|Could not|error:|Caused by:|A problem occurred" gradle.log | tail -n 60 || true
+            grep -nE "FAILURE:|Execution failed for task|AAR metadata|compileSdk|minCompileSdk|Could not|error:|Caused by:" gradle.log | tail -n 80 || true
             exit "$EXIT_CODE"
           fi
 
